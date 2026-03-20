@@ -8,8 +8,8 @@ from nn.linear import *
 
 # Ishimwe Thierry Henry
 # HW3P1 - Character Predictor (GRU Inference)
-# This is a many-to-many model - it predicts something at EVERY time step
-# Unlike the RNN classifier which only used the final hidden state
+# You see, this one makes a prediction at every time step
+# So it is different from the classifier that only cared about the last step
 
 
 class CharacterPredictor(object):
@@ -23,23 +23,23 @@ class CharacterPredictor(object):
     def __init__(self, input_dim, hidden_dim, num_classes):
         super(CharacterPredictor, self).__init__()
 
-        # Save the dimensions for later use
+        # Just keeping the important sizes around
         self.num_classes = num_classes
         self.hidden_dim = hidden_dim
 
-        # One GRU cell that we will unroll manually across time steps
+        # Technically, one GRU cell is reused again and again across time
         self.gru = GRUCell(input_dim, hidden_dim)
 
-        # One linear layer to convert hidden state to class scores at each step
+        # This turns hidden states into class scores
         self.projection = Linear(hidden_dim, num_classes)
 
-        # Initialize projection weights with something (gets replaced by init_rnn_weights)
+        # The grader will replace these later with test weights
         self.projection.W = np.random.rand(num_classes, hidden_dim)
 
     def init_rnn_weights(
         self, Wrx, Wzx, Wnx, Wrh, Wzh, Wnh, brx, bzx, bnx, brh, bzh, bnh
     ):
-        # DO NOT MODIFY - loads GRU weights from outside
+        # You see, this just loads outside GRU weights for testing
         self.gru.init_weights(
             Wrx, Wzx, Wnx, Wrh, Wzh, Wnh, brx, bzx, bnx, brh, bzh, bnh
         )
@@ -68,14 +68,13 @@ class CharacterPredictor(object):
             hidden state at current time-step.
         """
 
-        # Run one step of the GRU cell to get the new hidden state
+        # First get the next hidden state from the GRU
         hnext = self.gru.forward(x, h)
 
-        # Pass the new hidden state through the linear projection layer
-        # projection expects (batch_size, hidden_dim) so reshape to (1, hidden_dim)
+        # Technically, the linear layer expects a batch dimension
         logits = self.projection.forward(hnext.reshape(1, -1))
 
-        # Squeeze back to (num_classes,) since we only have one sample
+        # Then bring it back to a simple 1D vector
         logits = logits.reshape(-1)
 
         return logits, hnext
@@ -100,20 +99,20 @@ def inference(net, inputs):
             one per time step of input.
     """
 
-    # How many time steps do we have?
+    # You see, first I read how long the sequence is
     seq_len = inputs.shape[0]
 
-    # Start with zero hidden state
+    # Start from an all-zero hidden state
     henry_h = np.zeros(net.hidden_dim)
 
-    # Collect logits at each time step
+    # Collect one output per time step
     thierry_all_logits = []
 
-    # Unroll the GRU across the full sequence
+    # Think of it like walking through the sequence step by step
     for handel_t in range(seq_len):
-        # Run one forward step and update hidden state
+        # Each step gives new logits and a new hidden state
         handel_logits, henry_h = net.forward(inputs[handel_t], henry_h)
         thierry_all_logits.append(handel_logits)
 
-    # Stack all time step logits into one big array
-    return np.array(thierry_all_logits)   # shape: (seq_len, num_classes)
+    # Technically, this stacks everything into one array at the end
+    return np.array(thierry_all_logits)

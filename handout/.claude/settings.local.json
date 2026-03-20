@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python autograder/runner.py)",
+      "Bash(python -c \":*)"
+    ]
+  }
+}

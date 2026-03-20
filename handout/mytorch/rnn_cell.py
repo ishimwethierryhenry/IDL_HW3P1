@@ -4,7 +4,7 @@ from mytorch.nn.activation import *
 
 # Ishimwe Thierry Henry
 # HW3P1 - RNN Cell
-# This is the core unit of the RNN - one single cell that processes one time step
+# You see, this is the small RNN block that handles one time step
 
 
 class RNNCell(object):
@@ -15,34 +15,35 @@ class RNNCell(object):
         self.input_size = input_size
         self.hidden_size = hidden_size
 
-        # Activation function for the hidden state - we use tanh here
+        # Technically, tanh is the non-linearity that shapes the hidden state
         self.activation = Tanh()
 
-        # Shortcuts so I don't type self.hidden_size everywhere
+        # Just short names so the code below stays easy to read
         h = self.hidden_size
         d = self.input_size
 
-        # Weights and biases - two sets: one for input, one for previous hidden
-        self.W_ih = np.random.randn(h, d)   # connects input to hidden
-        self.W_hh = np.random.randn(h, h)   # connects previous hidden to current hidden
-        self.b_ih = np.random.randn(h)       # bias for input side
-        self.b_hh = np.random.randn(h)       # bias for hidden side
+        # Think of it like this:
+        # one set looks at the input, and one set looks at the old hidden state
+        self.W_ih = np.random.randn(h, d)   # input to hidden
+        self.W_hh = np.random.randn(h, h)   # hidden to hidden
+        self.b_ih = np.random.randn(h)      # input bias
+        self.b_hh = np.random.randn(h)      # hidden bias
 
-        # Gradient buffers - start at zero and accumulate over time steps
+        # These store gradients during backward
         self.dW_ih = np.zeros((h, d))
         self.dW_hh = np.zeros((h, h))
         self.db_ih = np.zeros(h)
         self.db_hh = np.zeros(h)
 
     def init_weights(self, W_ih, W_hh, b_ih, b_hh):
-        # Just loads in the weights from outside - used for testing
+        # You see, this just loads fixed weights from outside for testing
         self.W_ih = W_ih
         self.W_hh = W_hh
         self.b_ih = b_ih
         self.b_hh = b_hh
 
     def zero_grad(self):
-        # Resets all gradient buffers back to zero before a fresh backward pass
+        # Technically, every new backward pass should start from clean gradients
         d = self.input_size
         h = self.hidden_size
         self.dW_ih = np.zeros((h, d))
@@ -51,7 +52,7 @@ class RNNCell(object):
         self.db_hh = np.zeros(h)
 
     def __call__(self, x, h_prev_t):
-        # So we can call the cell like a function: cell(x, h)
+        # Think of it like a shortcut so we can write cell(x, h)
         return self.forward(x, h_prev_t)
 
     def forward(self, x, h_prev_t):
@@ -68,14 +69,12 @@ class RNNCell(object):
             hidden state at the current time step and current layer
         """
 
-        # The RNN formula is: h_t = tanh(W_ih * x + b_ih + W_hh * h_prev + b_hh)
-        # Basically combine current input and previous memory, then squash with tanh
-        # Note: x is (batch, input_size), W_ih is (hidden, input_size)
-        # So we need x @ W_ih.T to get (batch, hidden)
+        # You see, here I mix the current input with the old hidden state
+        # Then tanh squeezes everything into the new hidden state
         henry_input_part = x @ self.W_ih.T + self.b_ih
         henry_hidden_part = h_prev_t @ self.W_hh.T + self.b_hh
 
-        # Add both parts and apply tanh activation
+        # Technically, both pieces are added before activation
         h_t = self.activation.forward(henry_input_part + henry_hidden_part)
 
         return h_t
@@ -107,27 +106,22 @@ class RNNCell(object):
             Derivative w.r.t. the previous time step and current layer
 
         """
-        # How big is our batch?
+        # Just to keep averaging correct
         batch_size = delta.shape[0]
 
-        # Step 1: Push delta back through the tanh activation
-        # tanh backward needs the stored hidden state h_t so it can compute 1 - tanh^2
+        # You see, the first thing is to move delta back through tanh
         dz = self.activation.backward(delta, state=h_t)
 
-        # Step 2: Accumulate gradients for the weights and biases
-        # These are averaged over the batch (divide by batch_size)
-        # dW_ih: how much each input weight contributed to the loss
+        # Technically, these parameter gradients are averaged over the batch
         self.dW_ih += (dz.T @ h_prev_l) / batch_size
 
-        # dW_hh: how much each hidden-to-hidden weight contributed
         self.dW_hh += (dz.T @ h_prev_t) / batch_size
 
-        # db_ih and db_hh: just sum over batch dimension, then average
         self.db_ih += np.sum(dz, axis=0) / batch_size
         self.db_hh += np.sum(dz, axis=0) / batch_size
 
-        # Step 3: Compute dx and dh_prev_t - these propagate further back
-        # NOT averaged - they flow as-is to the previous layer/time step
+        # Think of it like sending the gradient backward in two directions:
+        # one toward the input and one toward the previous hidden state
         dx = dz @ self.W_ih
         dh_prev_t = dz @ self.W_hh
 

@@ -1,10 +1,9 @@
 import numpy as np
 
-
 # Ishimwe Thierry Henry
 # HW3P1 - CTC Decoding: Greedy Search and Beam Search
-# After training, we need to turn the probability distributions into actual text
-# Two strategies: fast but dumb (greedy) vs slower but smarter (beam search)
+# After training, we turn probability outputs into text
+# You see, here I use two simple ideas: greedy search and beam search
 
 
 class GreedySearchDecoder(object):
@@ -37,33 +36,29 @@ class GreedySearchDecoder(object):
             forward probability of the greedy path
         """
 
-        # Blank is always at index 0
-        blank = 0
-        path_prob = 1.0
-        henry_raw_path = []
-        thierry_seq_len = y_probs.shape[1]
+        handel_blank = 0
+        henry_path_prob = 1.0
+        handel_raw_path = []
+        ishimwe_seq_len = y_probs.shape[1]
 
-        # Step 1: Pick the highest probability symbol at each time step (greedy)
-        for handel_t in range(thierry_seq_len):
-            henry_probs_at_t = y_probs[:, handel_t, 0]
-            henry_best_idx = np.argmax(henry_probs_at_t)
-            path_prob *= henry_probs_at_t[henry_best_idx]
-            henry_raw_path.append(henry_best_idx)
+        for handel_t in range(ishimwe_seq_len):
+            henry_probs = y_probs[:, handel_t, 0]
+            handel_best_index = np.argmax(henry_probs)
+            henry_path_prob *= henry_probs[handel_best_index]
+            handel_raw_path.append(handel_best_index)
 
-        # Step 2: Collapse the raw path - remove blanks and repeated symbols
         decoded_path = ""
-        henry_prev_sym = None
-        for handel_idx in henry_raw_path:
-            if handel_idx == blank:
-                # Blank means nothing - reset the repeat tracker
-                henry_prev_sym = None
-            else:
-                if handel_idx != henry_prev_sym:
-                    # New symbol that is different from last - append it
-                    decoded_path += self.symbol_set[handel_idx - 1]
-                henry_prev_sym = handel_idx
+        henry_previous_symbol = None
 
-        return decoded_path, path_prob
+        for handel_index in handel_raw_path:
+            if handel_index == handel_blank:
+                henry_previous_symbol = None
+            else:
+                if handel_index != henry_previous_symbol:
+                    decoded_path += self.symbol_set[handel_index - 1]
+                henry_previous_symbol = handel_index
+
+        return decoded_path, henry_path_prob
 
 
 class BeamSearchDecoder(object):
@@ -100,104 +95,112 @@ class BeamSearchDecoder(object):
             all the final merged paths with their scores
         """
 
-        thierry_T = y_probs.shape[1]
+        handel_blank_paths = {""}
+        henry_blank_scores = {"": y_probs[0, 0, 0]}
 
-        # Helper: decode a raw tuple path into its output string
-        # Removes blanks and collapses consecutive repeated symbols
-        def handel_decode(raw_path):
-            henry_out = ""
-            henry_prev = None
-            for idx in raw_path:
-                if idx == 0:
-                    henry_prev = None   # blank resets repeat tracker
-                else:
-                    if idx != henry_prev:
-                        henry_out += self.symbol_set[idx - 1]
-                    henry_prev = idx
-            return henry_out
+        handel_symbol_paths = set()
+        henry_symbol_scores = {}
 
-        # We start from one empty path with score 1.0
-        henry_active_paths = {(): 1.0}
+        # You see, here I start with the very first time step
+        # We can either stay blank or begin with one symbol
+        for handel_symbol_index, henry_symbol in enumerate(self.symbol_set, start=1):
+            handel_symbol_paths.add(henry_symbol)
+            henry_symbol_scores[henry_symbol] = y_probs[handel_symbol_index, 0, 0]
 
-        for handel_t in range(thierry_T):
-            henry_probs_t = y_probs[:, handel_t, 0]
+        # Then we walk through the rest of the time steps one by one
+        for handel_t in range(1, y_probs.shape[1]):
+            henry_probs = y_probs[:, handel_t, 0]
 
-            # Step 1: Prune active_paths to top beam_width BEFORE expanding
-            # Group paths by (decoded_string, last_raw_symbol) - these are our 'beams'
-            # Sort groups by their best individual path score, keep top beam_width groups
-            henry_group_best = {}    # (decoded, last_sym) -> best score in this group
-            henry_group_paths = {}   # (decoded, last_sym) -> list of (path, score)
+            # Technically, beam search only keeps the strongest paths
+            # So I first gather all current scores in one list
+            handel_all_scores = []
+            for handel_path in handel_blank_paths:
+                handel_all_scores.append(henry_blank_scores[handel_path])
+            for handel_path in handel_symbol_paths:
+                handel_all_scores.append(henry_symbol_scores[handel_path])
 
-            for handel_path, handel_score in henry_active_paths.items():
-                henry_decoded = handel_decode(handel_path)
-                # Last raw symbol (blank=0, or actual symbol index)
-                henry_last = handel_path[-1] if len(handel_path) > 0 else -1
-                henry_key = (henry_decoded, henry_last)
+            handel_all_scores.sort(reverse=True)
+            handel_cutoff = handel_all_scores[min(self.beam_width, len(handel_all_scores)) - 1]
 
-                henry_group_paths.setdefault(henry_key, []).append((handel_path, handel_score))
-                if henry_key not in henry_group_best or henry_group_best[henry_key] < handel_score:
-                    henry_group_best[henry_key] = handel_score
+            handel_kept_blank_paths = set()
+            henry_kept_blank_scores = {}
+            for handel_path in handel_blank_paths:
+                if henry_blank_scores[handel_path] >= handel_cutoff:
+                    handel_kept_blank_paths.add(handel_path)
+                    henry_kept_blank_scores[handel_path] = henry_blank_scores[handel_path]
 
-            # Keep top beam_width groups sorted by best individual path score
-            henry_top_groups = sorted(
-                henry_group_best,
-                key=lambda k: -henry_group_best[k]
-            )[:self.beam_width]
+            handel_kept_symbol_paths = set()
+            henry_kept_symbol_scores = {}
+            for handel_path in handel_symbol_paths:
+                if henry_symbol_scores[handel_path] >= handel_cutoff:
+                    handel_kept_symbol_paths.add(handel_path)
+                    henry_kept_symbol_scores[handel_path] = henry_symbol_scores[handel_path]
 
-            # Rebuild active_paths keeping ALL raw paths from top groups
-            henry_pruned = {}
-            for henry_grp in henry_top_groups:
-                for handel_path, handel_score in henry_group_paths[henry_grp]:
-                    henry_pruned[handel_path] = handel_score
+            handel_new_blank_paths = set()
+            henry_new_blank_scores = {}
 
-            # Step 2: Expand ALL pruned paths (no pruning after expansion)
-            thierry_temp = {}
-
-            for handel_path, handel_score in henry_pruned.items():
-
-                # Extend with blank
-                henry_blank_path = handel_path + (0,)
-                henry_blank_score = handel_score * henry_probs_t[0]
-                thierry_temp[henry_blank_path] = (
-                    thierry_temp.get(henry_blank_path, 0) + henry_blank_score
+            # Think of it like pressing a pause button
+            # Adding blank keeps the written path the same
+            for handel_path in handel_kept_blank_paths:
+                handel_new_blank_paths.add(handel_path)
+                henry_new_blank_scores[handel_path] = henry_new_blank_scores.get(
+                    handel_path, 0.0
+                ) + (
+                    henry_kept_blank_scores[handel_path] * henry_probs[0]
                 )
 
-                # Extend with each real symbol
-                for henry_sym in range(1, len(self.symbol_set) + 1):
-                    henry_new_score = handel_score * henry_probs_t[henry_sym]
+            for handel_path in handel_kept_symbol_paths:
+                handel_new_blank_paths.add(handel_path)
+                henry_new_blank_scores[handel_path] = henry_new_blank_scores.get(
+                    handel_path, 0.0
+                ) + (
+                    henry_kept_symbol_scores[handel_path] * henry_probs[0]
+                )
 
-                    # Three CTC cases for determining the new raw path
-                    if len(handel_path) == 0:
-                        # Empty path - just add this symbol
-                        henry_new_path = (henry_sym,)
-                    elif handel_path[-1] == 0:
-                        # Last was blank - always append the new symbol
-                        henry_new_path = handel_path + (henry_sym,)
-                    elif handel_path[-1] == henry_sym:
-                        # Same symbol as last non-blank - stay on same raw path
-                        # This is the CTC repeat collapse rule
-                        henry_new_path = handel_path
-                    else:
-                        # Different symbol - append normally
-                        henry_new_path = handel_path + (henry_sym,)
+            handel_new_symbol_paths = set()
+            henry_new_symbol_scores = {}
 
-                    thierry_temp[henry_new_path] = (
-                        thierry_temp.get(henry_new_path, 0) + henry_new_score
+            # You see, when a path ended with blank,
+            # adding any symbol simply grows the path
+            for handel_path in handel_kept_blank_paths:
+                for handel_symbol_index, henry_symbol in enumerate(self.symbol_set, start=1):
+                    ishimwe_new_path = handel_path + henry_symbol
+                    handel_new_symbol_paths.add(ishimwe_new_path)
+                    henry_new_symbol_scores[ishimwe_new_path] = henry_new_symbol_scores.get(
+                        ishimwe_new_path, 0.0
+                    ) + (
+                        henry_kept_blank_scores[handel_path] * henry_probs[handel_symbol_index]
                     )
 
-            # Step 3: Replace active_paths with ALL expanded paths (no pruning here)
-            henry_active_paths = thierry_temp
+            # Technically, if the same symbol comes again right away,
+            # CTC keeps the written path the same
+            for handel_path in handel_kept_symbol_paths:
+                for handel_symbol_index, henry_symbol in enumerate(self.symbol_set, start=1):
+                    if handel_path[-1] == henry_symbol:
+                        ishimwe_new_path = handel_path
+                    else:
+                        ishimwe_new_path = handel_path + henry_symbol
 
-        # Final step: merge all surviving paths by decoded string and find best
-        merged_paths = {}
-        for handel_path, handel_score in henry_active_paths.items():
-            henry_decoded = handel_decode(handel_path)
-            if henry_decoded in merged_paths:
-                merged_paths[henry_decoded] += handel_score
-            else:
-                merged_paths[henry_decoded] = handel_score
+                    handel_new_symbol_paths.add(ishimwe_new_path)
+                    henry_new_symbol_scores[ishimwe_new_path] = henry_new_symbol_scores.get(
+                        ishimwe_new_path, 0.0
+                    ) + (
+                        henry_kept_symbol_scores[handel_path] * henry_probs[handel_symbol_index]
+                    )
 
-        # Pick the best scoring decoded sequence
-        best_path = max(merged_paths, key=merged_paths.get) if merged_paths else ""
+            handel_blank_paths = handel_new_blank_paths
+            henry_blank_scores = henry_new_blank_scores
+            handel_symbol_paths = handel_new_symbol_paths
+            henry_symbol_scores = henry_new_symbol_scores
 
-        return best_path, merged_paths
+        # Think of it like this:
+        # different hidden routes can still spell the same final text
+        # so here I merge those scores together
+        henry_merged_scores = dict(henry_symbol_scores)
+        for handel_path in handel_blank_paths:
+            henry_merged_scores[handel_path] = henry_merged_scores.get(
+                handel_path, 0.0
+            ) + henry_blank_scores[handel_path]
+
+        best_path = max(henry_merged_scores, key=henry_merged_scores.get)
+        return best_path, henry_merged_scores
